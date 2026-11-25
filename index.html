@@ -48,6 +48,13 @@
   .invalid { border-color: var(--err) !important; }
   .err-text { color: var(--err); font-size: 14px; margin-top: 4px; display: none; }
   .invalid ~ .err-text { display: block; }
+  .name-row { display: flex; gap: 8px; }
+  .name-row input { flex: 1; }
+  .name-row button {
+    flex: 0 0 auto; width: 52px; min-height: 46px; border-radius: 10px; font-size: 22px;
+    border: 1px solid var(--line); background: var(--card); color: var(--text);
+  }
+  .name-row:has(.invalid) ~ .err-text { display: block; }
   .row { display: flex; gap: 10px; }
   .row > * { flex: 1; min-width: 0; }
   .dur { display: flex; align-items: center; gap: 10px; }
@@ -119,8 +126,12 @@
 
     <div class="field">
       <label for="name" id="lblB">Назва місії</label>
-      <input type="text" id="name" maxlength="200" autocomplete="off" enterkeyhint="next">
+      <div class="name-row">
+        <input type="text" id="name" maxlength="200" autocomplete="off" enterkeyhint="next">
+        <button type="button" id="nameRandom" aria-label="Інша випадкова назва">🎲</button>
+      </div>
       <div class="err-text">Вкажіть назву місії.</div>
+      <div class="hint">Назву запропоновано випадково — можна залишити, змінити або натиснути 🎲.</div>
     </div>
 
     <div class="field">
@@ -257,10 +268,47 @@
     show('loading', false); show('form', true);
   }
 
+  // ---------- Kyiv time (the phone may be set to another time zone)
+  var PAST_GRACE_MIN = 15;   // same as on the server
+  function kyivAt(ms) {
+    var d = new Date(ms);
+    try {
+      var p = {};
+      new Intl.DateTimeFormat('en-GB', {
+        timeZone: 'Europe/Kiev', year: 'numeric', month: '2-digit', day: '2-digit',
+        hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+      }).formatToParts(d).forEach(function (x) { p[x.type] = x.value; });
+      return { date: p.year + '-' + p.month + '-' + p.day, time: (p.hour === '24' ? '00' : p.hour) + ':' + p.minute };
+    } catch (e) {
+      var z = function (n) { return (n < 10 ? '0' : '') + n; };
+      return { date: d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()), time: z(d.getHours()) + ':' + z(d.getMinutes()) };
+    }
+  }
+  function setNow() {
+    var n = kyivAt(Date.now());
+    $('date').min = n.date; $('date').value = n.date; $('time').value = n.time;
+  }
+  function isPast(date, time) {
+    var limit = kyivAt(Date.now() - PAST_GRACE_MIN * 60000);
+    return (date + ' ' + time) < (limit.date + ' ' + limit.time);
+  }
+
+  // ---------- random mission names (adjective + noun, both masculine, + number)
+  var ADJ = ['Тихий', 'Швидкий', 'Сірий', 'Північний', 'Нічний', 'Срібний', 'Далекий', 'Ясний', 'Гострий',
+    'Вірний', 'Холодний', 'Сталевий', 'Степовий', 'Зоряний', 'Ранковий', 'Мідний', 'Туманний', 'Грізний'];
+  var NOUN = ['Вітер', 'Сокіл', 'Грім', 'Яструб', 'Промінь', 'Вовк', 'Беркут', 'Шторм', 'Камінь', 'Обрій',
+    'Лис', 'Орел', 'Кедр', 'Маяк', 'Дуб', 'Щит', 'Ворон', 'Тур'];
+  function rnd(a) { return a[Math.floor(Math.random() * a.length)]; }
+  function randomName() { return rnd(ADJ) + ' ' + rnd(NOUN) + '-' + (10 + Math.floor(Math.random() * 90)); }
+  $('nameRandom').addEventListener('click', function () {
+    $('name').value = randomName(); $('name').classList.remove('invalid');
+  });
+
   function resetForm() {
     $('form').reset();
     ['kit', 'unit', 'name', 'type', 'date', 'time'].forEach(function (id) { $(id).classList.remove('invalid'); });
-    $('date').min = cfg.today; $('date').value = cfg.today;
+    setNow();
+    $('name').value = randomName();
     $('duration').value = 60; updateDur();
     setMsg('formMsg', '', '');
   }
@@ -336,6 +384,12 @@
     if (bad.length) {
       setMsg('formMsg', 'err', 'Заповніть усі поля, позначені червоним.');
       $(bad[0]).scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
+    if (isPast(d.date, d.time)) {
+      $('date').classList.add('invalid'); $('time').classList.add('invalid');
+      setMsg('formMsg', 'err', 'Початок місії не може бути в минулому. Вкажіть поточний або пізніший час.');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
     var btn = $('submitBtn'); btn.disabled = true; btn.textContent = 'Зберігаю…';
