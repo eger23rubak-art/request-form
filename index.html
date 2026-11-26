@@ -72,6 +72,20 @@
   .mission.run { border-left: 4px solid var(--accent); }
   .mission.plan { border-left: 4px solid var(--muted); }
   .empty { color: var(--muted); font-size: 14px; padding: 4px 0 8px; }
+  .acts { display: flex; gap: 8px; margin-top: 10px; }
+  .acts button { flex: 1; min-height: 42px; border-radius: 10px; border: 1px solid var(--accent);
+                 background: transparent; color: var(--accent); font-weight: 600; cursor: pointer; }
+  .acts button.danger { border-color: var(--err); color: var(--err); }
+  .acts button[disabled] { opacity: .5; }
+  .panel { border-top: 1px solid var(--line); margin-top: 10px; padding-top: 10px; }
+  .panel-title { font-weight: 700; margin-bottom: 8px; }
+  .panel input[type=password] {
+    display: block; width: 100%; min-height: 46px; padding: 10px 12px; border: 1px solid var(--line);
+    border-radius: 10px; background: var(--card); color: var(--text); font-size: 16px;
+  }
+  .panel .msg { margin: 10px 0 0; }
+  label.check { display: flex; align-items: center; gap: 8px; font-weight: 400; font-size: 14px; margin-top: 8px; }
+  label.check input { width: 20px; height: 20px; }
   @media (max-width: 360px) { .tile .num { font-size: 22px; } .tile .cap { font-size: 11px; } }
   .row { display: flex; gap: 10px; }
   .row > * { flex: 1; min-width: 0; }
@@ -229,6 +243,8 @@
         var run = google.script.run.withSuccessHandler(resolve).withFailureHandler(reject);
         if (action === 'config') run.getFormConfig(code);
         else if (action === 'missions') run.getMissions(code);
+        else if (action === 'extend') run.extendMission(code, data);
+        else if (action === 'finish') run.finishMission(code, data);
         else run.submitApplication(code, data);
       });
     }
@@ -352,11 +368,102 @@
     var left = document.createElement('div'); left.className = 'left';
     left.textContent = running ? 'Залишилось ' + leftText(x.endMs - now) : 'Почнеться через ' + leftText(x.startMs - now);
     el.appendChild(kit); el.appendChild(meta); el.appendChild(when); el.appendChild(left);
+    if (running) {
+      var acts = document.createElement('div'); acts.className = 'acts';
+      var ext = document.createElement('button'); ext.type = 'button'; ext.textContent = 'Продовжити';
+      var fin = document.createElement('button'); fin.type = 'button'; fin.textContent = 'Завершити';
+      fin.className = 'danger';
+      ext.addEventListener('click', function () { openPanel(el, x, 'extend'); });
+      fin.addEventListener('click', function () { openPanel(el, x, 'finish'); });
+      acts.appendChild(ext); acts.appendChild(fin);
+      el.appendChild(acts);
+    }
     return el;
   }
 
+  // ---------- extend / finish early (protected by the unit password)
+  var panelOpen = false;
+  var PW_KEY = 'mission_form_pw_';
+
+  function openPanel(card, x, mode) {
+    closePanel();
+    panelOpen = true;
+    var p = document.createElement('div'); p.className = 'panel'; p.id = 'actPanel';
+    var minutes = 60;
+
+    var title = document.createElement('div'); title.className = 'panel-title';
+    title.textContent = mode === 'extend' ? 'Продовжити місію' : 'Завершити місію зараз?';
+    p.appendChild(title);
+
+    var durVal = null;
+    if (mode === 'extend') {
+      durVal = document.createElement('div'); durVal.className = 'dur-value';
+      var row = document.createElement('div'); row.className = 'dur';
+      var minus = document.createElement('button'); minus.type = 'button'; minus.textContent = '−30';
+      var plus = document.createElement('button'); plus.type = 'button'; plus.textContent = '+30';
+      var upd = function () { durVal.textContent = 'на ' + durText(minutes); };
+      minus.addEventListener('click', function () { minutes = Math.max(30, minutes - 30); upd(); });
+      plus.addEventListener('click', function () { minutes = Math.min(cfg.maxDuration, minutes + 30); upd(); });
+      var mid = document.createElement('div'); mid.style.flex = '1'; mid.appendChild(durVal);
+      row.appendChild(minus); row.appendChild(mid); row.appendChild(plus);
+      p.appendChild(row); upd();
+    } else {
+      var info = document.createElement('div'); info.className = 'hint';
+      info.textContent = 'Сервісна лінія звільниться одразу. Скасувати це не можна.';
+      p.appendChild(info);
+    }
+
+    var lbl = document.createElement('label'); lbl.textContent = 'Пароль підрозділу «' + x.unit + '»';
+    lbl.style.marginTop = '10px';
+    var pw = document.createElement('input'); pw.type = 'password'; pw.autocomplete = 'off';
+    pw.setAttribute('autocapitalize', 'off'); pw.value = load(PW_KEY + x.unit);
+    var rememberWrap = document.createElement('label'); rememberWrap.className = 'check';
+    var remember = document.createElement('input'); remember.type = 'checkbox'; remember.checked = true;
+    rememberWrap.appendChild(remember); rememberWrap.appendChild(document.createTextNode(' Запам\'ятати на цьому телефоні'));
+    var msg = document.createElement('div'); msg.className = 'msg';
+    var btns = document.createElement('div'); btns.className = 'acts';
+    var go = document.createElement('button'); go.type = 'button';
+    go.textContent = mode === 'extend' ? 'Продовжити' : 'Завершити';
+    if (mode === 'finish') go.className = 'danger';
+    var cancel = document.createElement('button'); cancel.type = 'button'; cancel.textContent = 'Скасувати';
+    cancel.addEventListener('click', closePanel);
+    btns.appendChild(go); btns.appendChild(cancel);
+    [lbl, pw, rememberWrap, msg, btns].forEach(function (n) { p.appendChild(n); });
+
+    go.addEventListener('click', function () {
+      var pass = pw.value.trim();
+      if (!pass) { msg.className = 'msg err'; msg.textContent = 'Введіть пароль.'; return; }
+      go.disabled = true; cancel.disabled = true; go.textContent = 'Зачекайте…';
+      var data = { id: x.id, password: pass, minutes: minutes };
+      api(mode, load(CODE_KEY), data).then(function (res) {
+        go.disabled = false; cancel.disabled = false;
+        go.textContent = mode === 'extend' ? 'Продовжити' : 'Завершити';
+        if (!res.ok) { msg.className = 'msg err'; msg.textContent = res.error; return; }
+        store(PW_KEY + x.unit, remember.checked ? pass : null);
+        closePanel();
+        $('listUpdated').textContent = res.text;
+        loadMissions();
+      }, function (err) {
+        go.disabled = false; cancel.disabled = false;
+        go.textContent = mode === 'extend' ? 'Продовжити' : 'Завершити';
+        if (isDenied(err)) { store(CODE_KEY, null); closePanel(); start(); return; }
+        msg.className = 'msg err'; msg.textContent = 'Не вдалося. Перевірте інтернет і спробуйте ще раз.';
+      });
+    });
+
+    card.appendChild(p);
+    (pw.value ? go : pw).focus();
+    p.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+
+  function closePanel() {
+    var p = $('actPanel');
+    if (p) p.parentNode.removeChild(p);
+    panelOpen = false;
+  }
+
   function renderMissions() {
-    if (!missions) return;
+    if (!missions || panelOpen) return;   // don't wipe a panel the user is typing in
     var now = Date.now() + missions.clientOffset;
     // a planned mission may have started since the last load
     var active = missions.active.filter(function (x) { return x.endMs > now; });
