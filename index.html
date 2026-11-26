@@ -48,13 +48,31 @@
   .invalid { border-color: var(--err) !important; }
   .err-text { color: var(--err); font-size: 14px; margin-top: 4px; display: none; }
   .invalid ~ .err-text { display: block; }
-  .name-row { display: flex; gap: 8px; }
-  .name-row input { flex: 1; }
-  .name-row button {
-    flex: 0 0 auto; width: 52px; min-height: 46px; border-radius: 10px; font-size: 22px;
-    border: 1px solid var(--line); background: var(--card); color: var(--text);
-  }
-  .name-row:has(.invalid) ~ .err-text { display: block; }
+  .dash { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px; }
+  .tile { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 6px; text-align: center; }
+  .tile .num { font-size: 26px; font-weight: 800; line-height: 1.1; }
+  .tile .cap { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .tile.free .num { color: var(--ok); }
+  .tile.free.none .num { color: var(--err); }
+  .tile.run .num { color: var(--accent); }
+  .tabs { display: flex; gap: 6px; margin-bottom: 12px; background: var(--card); border: 1px solid var(--line);
+          border-radius: 12px; padding: 4px; }
+  .tabs button { flex: 1; min-height: 42px; border: 0; border-radius: 9px; background: transparent;
+                 color: var(--muted); font-weight: 600; cursor: pointer; }
+  .tabs button.on { background: var(--accent); color: #fff; }
+  h2 { font-size: 17px; margin: 14px 0 8px; }
+  h2:first-of-type { margin-top: 4px; }
+  .list-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
+  .link { border: 0; background: none; color: var(--accent); font-weight: 600; padding: 8px 0; cursor: pointer; }
+  .mission { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; }
+  .mission .kit { font-weight: 700; word-break: break-all; }
+  .mission .meta { color: var(--muted); font-size: 14px; }
+  .mission .when { font-size: 14px; margin-top: 4px; }
+  .mission .left { font-size: 14px; font-weight: 600; margin-top: 2px; }
+  .mission.run { border-left: 4px solid var(--accent); }
+  .mission.plan { border-left: 4px solid var(--muted); }
+  .empty { color: var(--muted); font-size: 14px; padding: 4px 0 8px; }
+  @media (max-width: 360px) { .tile .num { font-size: 22px; } .tile .cap { font-size: 11px; } }
   .row { display: flex; gap: 10px; }
   .row > * { flex: 1; min-width: 0; }
   .dur { display: flex; align-items: center; gap: 10px; }
@@ -90,7 +108,7 @@
 </head>
 <body>
 <main>
-  <h1>Заявка на місію</h1>
+  <h1>Заявки на місії</h1>
 
   <div id="loading" class="card loading">Завантаження…</div>
 
@@ -104,6 +122,34 @@
     <div id="codeMsg" class="msg"></div>
     <button class="btn" id="codeBtn" type="button">Увійти</button>
   </div>
+
+  <div id="app" class="hidden">
+  <!-- Dashboard -->
+  <div class="dash" id="dash">
+    <div class="tile"><div class="num" id="dTotal">–</div><div class="cap">Усього СЛ</div></div>
+    <div class="tile free"><div class="num" id="dFree">–</div><div class="cap">Вільні СЛ</div></div>
+    <div class="tile run"><div class="num" id="dActive">–</div><div class="cap">Активні</div></div>
+    <div class="tile plan"><div class="num" id="dPlanned">–</div><div class="cap">Заплановані</div></div>
+  </div>
+
+  <div class="tabs" role="tablist">
+    <button type="button" role="tab" id="tabBtnNew" class="on">Нова заявка</button>
+    <button type="button" role="tab" id="tabBtnList">Місії</button>
+  </div>
+
+  <!-- Missions list -->
+  <div id="tabList" class="card hidden">
+    <div class="list-head">
+      <span class="hint" id="listUpdated"></span>
+      <button type="button" class="link" id="refreshBtn">Оновити</button>
+    </div>
+    <h2>Активні</h2>
+    <div id="listActive"></div>
+    <h2>Заплановані</h2>
+    <div id="listPlanned"></div>
+  </div>
+
+  <div id="tabNew">
 
   <!-- Form -->
   <form id="form" class="card hidden" novalidate>
@@ -122,16 +168,6 @@
       <label for="unit" id="lblA">Підрозділ</label>
       <select id="unit"></select>
       <div class="err-text">Оберіть підрозділ.</div>
-    </div>
-
-    <div class="field">
-      <label for="name" id="lblB">Назва місії</label>
-      <div class="name-row">
-        <input type="text" id="name" maxlength="200" autocomplete="off" enterkeyhint="next">
-        <button type="button" id="nameRandom" aria-label="Інша випадкова назва">🎲</button>
-      </div>
-      <div class="err-text">Вкажіть назву місії.</div>
-      <div class="hint">Назву запропоновано випадково — можна залишити, змінити або натиснути 🎲.</div>
     </div>
 
     <div class="field">
@@ -175,6 +211,8 @@
     <a class="btn wa hidden" id="waBtn" target="_blank" rel="noopener">Надіслати черговому у WhatsApp</a>
     <button class="btn secondary" id="newBtn" type="button">Нова заявка</button>
   </div>
+  </div><!-- /tabNew -->
+  </div><!-- /app -->
 </main>
 
 <script>
@@ -189,7 +227,9 @@
     if (window.google && google.script && google.script.run) {
       return new Promise(function (resolve, reject) {
         var run = google.script.run.withSuccessHandler(resolve).withFailureHandler(reject);
-        if (action === 'config') run.getFormConfig(code); else run.submitApplication(code, data);
+        if (action === 'config') run.getFormConfig(code);
+        else if (action === 'missions') run.getMissions(code);
+        else run.submitApplication(code, data);
       });
     }
     // text/plain keeps it a "simple" request (no CORS preflight); no cookies are sent.
@@ -200,7 +240,7 @@
     }).then(function (r) { return r.json(); }).then(function (res) {
       if (res.error === 'ACCESS_DENIED') throw new Error('ACCESS_DENIED');
       if (res.error === 'SERVER_ERROR') throw new Error('SERVER_ERROR');
-      return action === 'config' ? res.config : res;
+      return action === 'config' ? res.config : action === 'missions' ? res.missions : res;
     });
   }
   var cfg = null;
@@ -234,7 +274,7 @@
 
   // ---------- loading
   function start() {
-    show('loading', true); show('codeCard', false); show('form', false);
+    show('loading', true); show('codeCard', false); show('app', false);
     api('config', load(CODE_KEY))
       .then(function (c) { cfg = c; initForm(); }, function (err) {
         show('loading', false);
@@ -259,14 +299,94 @@
 
   function initForm() {
     var h = cfg.headers;
-    ['lblA', 'lblB', 'lblC', 'lblD', 'lblE', 'lblF', 'lblG'].forEach(function (id, i) { if (h[i]) $(id).textContent = h[i]; });
+    ['lblA', 'lblB', 'lblC', 'lblD', 'lblE', 'lblF', 'lblG'].forEach(function (id, i) { if (h[i] && $(id)) $(id).textContent = h[i]; });
     fillSelect($('unit'), cfg.units, 'Оберіть…');
     fillSelect($('type'), cfg.types, 'Оберіть…');
     var r = $('duration');
     r.min = cfg.minDuration; r.max = cfg.maxDuration; r.step = cfg.step;
     resetForm();
-    show('loading', false); show('form', true);
+    show('loading', false); show('app', true); show('form', true); show('doneCard', false);
+    loadMissions();
   }
+
+  // ---------- tabs
+  function openTab(list) {
+    $('tabBtnNew').classList.toggle('on', !list); $('tabBtnList').classList.toggle('on', list);
+    show('tabNew', !list); show('tabList', list);
+    if (list) loadMissions();
+  }
+  $('tabBtnNew').addEventListener('click', function () { openTab(false); });
+  $('tabBtnList').addEventListener('click', function () { openTab(true); });
+  $('refreshBtn').addEventListener('click', function () { loadMissions(); });
+
+  // ---------- missions list + dashboard
+  var missions = null, loadingMissions = false;
+  function loadMissions() {
+    if (loadingMissions) return;
+    loadingMissions = true;
+    $('listUpdated').textContent = 'Оновлюю…';
+    api('missions', load(CODE_KEY)).then(function (m) {
+      loadingMissions = false;
+      missions = m; missions.clientOffset = m.nowMs - Date.now();
+      renderMissions();
+    }, function (err) {
+      loadingMissions = false;
+      if (isDenied(err)) { store(CODE_KEY, null); start(); return; }
+      $('listUpdated').textContent = 'Не вдалося оновити';
+    });
+  }
+
+  function leftText(ms) {
+    var min = Math.max(0, Math.round(ms / 60000));
+    if (min < 1) return 'менше хвилини';
+    var d = Math.floor(min / 1440), h = Math.floor(min % 1440 / 60), m = min % 60;
+    return (d ? d + ' д ' : '') + (h ? h + ' год ' : '') + (d ? '' : m + ' хв');
+  }
+
+  function missionCard(x, running, now) {
+    var el = document.createElement('div');
+    el.className = 'mission ' + (running ? 'run' : 'plan');
+    var kit = document.createElement('div'); kit.className = 'kit'; kit.textContent = x.kit;
+    var meta = document.createElement('div'); meta.className = 'meta'; meta.textContent = x.unit + ' · ' + x.type;
+    var when = document.createElement('div'); when.className = 'when'; when.textContent = x.start + ' – ' + x.end;
+    var left = document.createElement('div'); left.className = 'left';
+    left.textContent = running ? 'Залишилось ' + leftText(x.endMs - now) : 'Почнеться через ' + leftText(x.startMs - now);
+    el.appendChild(kit); el.appendChild(meta); el.appendChild(when); el.appendChild(left);
+    return el;
+  }
+
+  function renderMissions() {
+    if (!missions) return;
+    var now = Date.now() + missions.clientOffset;
+    // a planned mission may have started since the last load
+    var active = missions.active.filter(function (x) { return x.endMs > now; });
+    var planned = [];
+    missions.planned.forEach(function (x) { (x.startMs <= now ? active : planned).push(x); });
+    active.sort(function (a, b) { return a.endMs - b.endMs; });
+
+    var total = missions.totalLines;
+    $('dTotal').textContent = total == null ? '–' : total;
+    var free = total == null ? null : Math.max(0, total - active.length);
+    $('dFree').textContent = free == null ? '–' : free;
+    $('dFree').parentNode.classList.toggle('none', free === 0);
+    $('dActive').textContent = active.length;
+    $('dPlanned').textContent = planned.length;
+
+    [['listActive', active, true, 'Активних місій немає.'], ['listPlanned', planned, false, 'Запланованих місій немає.']]
+      .forEach(function (s) {
+        var box = $(s[0]); box.innerHTML = '';
+        if (!s[1].length) { var e = document.createElement('div'); e.className = 'empty'; e.textContent = s[3]; box.appendChild(e); }
+        s[1].forEach(function (x) { box.appendChild(missionCard(x, s[2], now)); });
+      });
+    $('listUpdated').textContent = 'Оновлено о ' + kyivAt(Date.now()).time;
+  }
+
+  // refresh every minute while the page is open; reload when the phone comes back to it
+  setInterval(function () {
+    if (document.hidden || !missions) return;
+    if (Date.now() + missions.clientOffset - missions.nowMs > 5 * 60000) loadMissions(); else renderMissions();
+  }, 60000);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden && cfg) loadMissions(); });
 
   // ---------- Kyiv time (the phone may be set to another time zone)
   var PAST_GRACE_MIN = 15;   // same as on the server
@@ -293,22 +413,10 @@
     return (date + ' ' + time) < (limit.date + ' ' + limit.time);
   }
 
-  // ---------- random mission names (adjective + noun, both masculine, + number)
-  var ADJ = ['Тихий', 'Швидкий', 'Сірий', 'Північний', 'Нічний', 'Срібний', 'Далекий', 'Ясний', 'Гострий',
-    'Вірний', 'Холодний', 'Сталевий', 'Степовий', 'Зоряний', 'Ранковий', 'Мідний', 'Туманний', 'Грізний'];
-  var NOUN = ['Вітер', 'Сокіл', 'Грім', 'Яструб', 'Промінь', 'Вовк', 'Беркут', 'Шторм', 'Камінь', 'Обрій',
-    'Лис', 'Орел', 'Кедр', 'Маяк', 'Дуб', 'Щит', 'Ворон', 'Тур'];
-  function rnd(a) { return a[Math.floor(Math.random() * a.length)]; }
-  function randomName() { return rnd(ADJ) + ' ' + rnd(NOUN) + '-' + (10 + Math.floor(Math.random() * 90)); }
-  $('nameRandom').addEventListener('click', function () {
-    $('name').value = randomName(); $('name').classList.remove('invalid');
-  });
-
   function resetForm() {
     $('form').reset();
-    ['kit', 'unit', 'name', 'type', 'date', 'time'].forEach(function (id) { $(id).classList.remove('invalid'); });
+    ['kit', 'unit', 'type', 'date', 'time'].forEach(function (id) { $(id).classList.remove('invalid'); });
     setNow();
-    $('name').value = randomName();
     $('duration').value = 60; updateDur();
     setMsg('formMsg', '', '');
   }
@@ -327,7 +435,7 @@
     hits.forEach(function (k) {
       var d = document.createElement('div');
       d.textContent = k.kit;
-      var s = document.createElement('small'); s.textContent = k.unit + ' · ' + k.name + ' · ' + k.type;
+      var s = document.createElement('small'); s.textContent = k.unit + ' · ' + k.type;
       d.appendChild(s);
       // keep focus in the field on tap, so the list can still scroll on phones
       d.addEventListener('mousedown', function (e) { e.preventDefault(); });
@@ -343,8 +451,8 @@
   }
   function pick(k) {
     $('kit').value = k.kit; $('kit').classList.remove('invalid');
-    setIfExists($('unit'), k.unit); $('name').value = k.name; setIfExists($('type'), k.type);
-    ['unit', 'name', 'type'].forEach(function (id) { $(id).classList.remove('invalid'); });
+    setIfExists($('unit'), k.unit); setIfExists($('type'), k.type);
+    ['unit', 'type'].forEach(function (id) { $(id).classList.remove('invalid'); });
     hideSuggest(); $('kit').blur();
   }
 
@@ -353,14 +461,14 @@
   $('durMinus').addEventListener('click', function () { stepDur(-cfg.step); });
   $('durPlus').addEventListener('click', function () { stepDur(cfg.step); });
 
-  ['unit', 'name', 'type', 'date', 'time'].forEach(function (id) {
+  ['unit', 'type', 'date', 'time'].forEach(function (id) {
     $(id).addEventListener('change', function () { this.classList.remove('invalid'); });
   });
 
   // ---------- submit
   function collect() {
     return {
-      kit: $('kit').value.trim(), unit: $('unit').value, name: $('name').value.trim(),
+      kit: $('kit').value.trim(), unit: $('unit').value,
       type: $('type').value, date: $('date').value, time: $('time').value, duration: +$('duration').value,
     };
   }
@@ -368,11 +476,10 @@
     var bad = [];
     if (!d.kit || !KIT_RE.test(d.kit)) bad.push('kit');
     if (!d.unit) bad.push('unit');
-    if (!d.name) bad.push('name');
     if (!d.type) bad.push('type');
     if (!/^\d{4}-\d{2}-\d{2}$/.test(d.date)) bad.push('date');
     if (!/^\d{2}:\d{2}/.test(d.time)) bad.push('time');
-    ['kit', 'unit', 'name', 'type', 'date', 'time'].forEach(function (id) { $(id).classList.toggle('invalid', bad.indexOf(id) >= 0); });
+    ['kit', 'unit', 'type', 'date', 'time'].forEach(function (id) { $(id).classList.toggle('invalid', bad.indexOf(id) >= 0); });
     return bad;
   }
 
@@ -399,7 +506,7 @@
         btn.disabled = false; btn.textContent = 'Створити заявку';
         if (!res.ok) {
           if (res.error === 'conflict') {
-            var lines = res.conflicts.map(function (c) { return '• ' + c.from + ' – ' + c.to + ', ' + c.unit + ', ' + c.name; });
+            var lines = res.conflicts.map(function (c) { return '• ' + c.from + ' – ' + c.to + ', ' + c.unit + ', ' + c.type; });
             setMsg('formMsg', 'err', 'Цей KIT уже зайнятий у цей час:\n' + lines.join('\n') + '\nОберіть інший час або KIT.');
           } else {
             setMsg('formMsg', 'err', res.error);
@@ -410,7 +517,8 @@
         // Remember the new KIT for future autofill
         var key = d.kit.toLowerCase();
         cfg.kits = cfg.kits.filter(function (k) { return k.kit.toLowerCase() !== key; });
-        cfg.kits.push({ kit: d.kit, unit: d.unit, name: d.name, type: d.type });
+        cfg.kits.push({ kit: d.kit, unit: d.unit, type: d.type });
+        loadMissions();
 
         $('doneMsg').textContent = res.notified
           ? 'Заявку створено. Черговому надіслано повідомлення у WhatsApp.'
