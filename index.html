@@ -411,16 +411,27 @@
 
     var durVal = null;
     if (mode === 'extend') {
+      var q = document.createElement('label'); q.textContent = 'На скільки продовжити?';
       durVal = document.createElement('div'); durVal.className = 'dur-value';
       var row = document.createElement('div'); row.className = 'dur';
       var minus = document.createElement('button'); minus.type = 'button'; minus.textContent = '−1 год';
       var plus = document.createElement('button'); plus.type = 'button'; plus.textContent = '+1 год';
-      var upd = function () { durVal.textContent = 'на ' + durText(minutes); };
+      var slider = document.createElement('input'); slider.type = 'range';
+      slider.min = cfg.step; slider.max = cfg.maxDuration; slider.step = cfg.step; slider.value = minutes;
+      var newEnd = document.createElement('div'); newEnd.className = 'hint'; newEnd.style.textAlign = 'center';
+      var upd = function () {
+        slider.value = minutes;
+        durVal.textContent = '+ ' + durText(minutes);
+        var e = new Date(x.endMs + minutes * 60000);
+        var k = kyivAt(e.getTime());
+        newEnd.textContent = 'Нове завершення: ' + k.date.split('-').reverse().join('.') + ' ' + k.time;
+      };
+      slider.addEventListener('input', function () { minutes = +slider.value; upd(); });
       minus.addEventListener('click', function () { minutes = Math.max(cfg.step, minutes - cfg.step); upd(); });
       plus.addEventListener('click', function () { minutes = Math.min(cfg.maxDuration, minutes + cfg.step); upd(); });
-      var mid = document.createElement('div'); mid.style.flex = '1'; mid.appendChild(durVal);
-      row.appendChild(minus); row.appendChild(mid); row.appendChild(plus);
-      p.appendChild(row); upd();
+      row.appendChild(minus); row.appendChild(slider); row.appendChild(plus);
+      [q, durVal, row, newEnd].forEach(function (n) { p.appendChild(n); });
+      upd();
     } else {
       var info = document.createElement('div'); info.className = 'hint';
       info.textContent = 'Сервісна лінія звільниться одразу. Скасувати це не можна.';
