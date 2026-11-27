@@ -76,6 +76,8 @@
                    padding: 3px 8px; border-radius: 8px; }
   .mission .duty.wait { background: rgba(230,140,0,.14); color: #b26a00; }
   .mission .duty.ok { background: rgba(26,127,55,.1); color: var(--ok); }
+  .mission .duty.rej { background: rgba(198,40,40,.1); color: var(--err); }
+  .mission.rejected { border-left: 4px solid var(--err); opacity: .85; }
   @media (prefers-color-scheme: dark) { .mission .duty.wait { color: #f0a640; } }
   .empty { color: var(--muted); font-size: 14px; padding: 4px 0 8px; }
   .acts { display: flex; gap: 8px; margin-top: 10px; }
@@ -168,8 +170,12 @@
     <h2>Заплановані</h2>
     <div id="listPlanned"></div>
     <div id="waitingBlock" class="hidden">
-      <h2>Завершені, очікують чергового</h2>
+      <h2>Завершені чи скасовані, очікують чергового</h2>
       <div id="listWaiting"></div>
+    </div>
+    <div id="rejectedBlock" class="hidden">
+      <h2>Відхилені черговим</h2>
+      <div id="listRejected"></div>
     </div>
   </div>
 
@@ -212,7 +218,7 @@
         <div class="err-text">Вкажіть час.</div>
       </div>
     </div>
-    <div class="hint" style="margin:-10px 0 16px">Час — київський.</div>
+    <div class="hint" style="margin:-10px 0 16px">Час — київський. Початок — не раніше ніж через 5 хв.</div>
 
     <div class="field">
       <label for="duration" id="lblF">Тривалість місії</label>
@@ -255,6 +261,7 @@
         else if (action === 'missions') run.getMissions(code);
         else if (action === 'extend') run.extendMission(code, data);
         else if (action === 'finish') run.finishMission(code, data);
+        else if (action === 'cancel') run.cancelMission(code, data);
         else run.submitApplication(code, data);
       });
     }
@@ -377,20 +384,36 @@
     var when = document.createElement('div'); when.className = 'when'; when.textContent = x.start + ' – ' + x.end;
     var left = document.createElement('div'); left.className = 'left';
     left.textContent = kind === 'run' ? 'Залишилось ' + leftText(x.endMs - now)
-      : kind === 'plan' ? 'Почнеться через ' + leftText(x.startMs - now) : 'Завершено достроково';
+      : kind === 'plan' ? 'Почнеться через ' + leftText(x.startMs - now)
+      : kind === 'rejected' ? 'Відхилено черговим'
+      : x.status === 'Скасована' ? 'Скасовано' : 'Завершено достроково';
     var duty = document.createElement('div');
-    duty.className = 'duty ' + (x.pending ? 'wait' : 'ok');
-    duty.textContent = x.pending ? '⏳ Очікує чергового: ' + x.pending + ' в системі' : '✓ Підтверджено черговим';
+    if (kind === 'rejected') {
+      duty.className = 'duty rej';
+      duty.textContent = '✕ ' + x.lastNote.replace(/^\d\d\.\d\d \d\d:\d\d /, '');
+    } else {
+      duty.className = 'duty ' + (x.pending ? 'wait' : 'ok');
+      duty.textContent = x.pending ? '⏳ Очікує чергового: ' + x.pending + ' в системі' : '✓ Підтверджено черговим';
+    }
     el.appendChild(kit); el.appendChild(meta); el.appendChild(when); el.appendChild(left); el.appendChild(duty);
+    var acts = document.createElement('div'); acts.className = 'acts';
+    var addBtn = function (text, mode, danger) {
+      var b = document.createElement('button'); b.type = 'button'; b.textContent = text;
+      if (danger) b.className = 'danger';
+      b.addEventListener('click', function () { openPanel(el, x, mode); });
+      acts.appendChild(b);
+    };
     if (kind === 'run') {
-      var acts = document.createElement('div'); acts.className = 'acts';
-      var ext = document.createElement('button'); ext.type = 'button'; ext.textContent = 'Продовжити';
-      var fin = document.createElement('button'); fin.type = 'button'; fin.textContent = 'Завершити';
-      fin.className = 'danger';
-      ext.addEventListener('click', function () { openPanel(el, x, 'extend'); });
-      fin.addEventListener('click', function () { openPanel(el, x, 'finish'); });
-      acts.appendChild(ext); acts.appendChild(fin);
-      el.appendChild(acts);
+      if (x.maxExtendMin >= cfg.step) addBtn('Продовжити', 'extend', false);
+      addBtn('Завершити', 'finish', true);
+    } else if (kind === 'plan') {
+      addBtn('Скасувати місію', 'cancel', true);
+    }
+    if (acts.childNodes.length) el.appendChild(acts);
+    if (kind === 'run' && x.maxExtendMin < cfg.step) {
+      var full = document.createElement('div'); full.className = 'hint';
+      full.textContent = 'Досягнуто 48 год — продовжити не можна.';
+      el.appendChild(full);
     }
     return el;
   }
@@ -403,10 +426,13 @@
     closePanel();
     panelOpen = true;
     var p = document.createElement('div'); p.className = 'panel'; p.id = 'actPanel';
-    var minutes = 60;
+    var maxExt = Math.min(cfg.maxDuration, x.maxExtendMin || cfg.maxDuration);   // whole mission ≤ 48 h
+    var minutes = Math.min(cfg.step, maxExt);
+    var goText = { extend: 'Продовжити', finish: 'Завершити', cancel: 'Скасувати місію' }[mode];
 
     var title = document.createElement('div'); title.className = 'panel-title';
-    title.textContent = mode === 'extend' ? 'Продовжити місію' : 'Завершити місію зараз?';
+    title.textContent = { extend: 'Продовжити місію', finish: 'Завершити місію зараз?',
+      cancel: 'Скасувати заплановану місію?' }[mode];
     p.appendChild(title);
 
     var durVal = null;
@@ -417,7 +443,9 @@
       var minus = document.createElement('button'); minus.type = 'button'; minus.textContent = '−1 год';
       var plus = document.createElement('button'); plus.type = 'button'; plus.textContent = '+1 год';
       var slider = document.createElement('input'); slider.type = 'range';
-      slider.min = cfg.step; slider.max = cfg.maxDuration; slider.step = cfg.step; slider.value = minutes;
+      slider.min = cfg.step; slider.max = maxExt; slider.step = cfg.step; slider.value = minutes;
+      var cap = document.createElement('div'); cap.className = 'hint'; cap.style.textAlign = 'center';
+      cap.textContent = 'Місія разом — не довше 48 год: можна додати до ' + durText(maxExt) + '.';
       var newEnd = document.createElement('div'); newEnd.className = 'hint'; newEnd.style.textAlign = 'center';
       var upd = function () {
         slider.value = minutes;
@@ -428,17 +456,20 @@
       };
       slider.addEventListener('input', function () { minutes = +slider.value; upd(); });
       minus.addEventListener('click', function () { minutes = Math.max(cfg.step, minutes - cfg.step); upd(); });
-      plus.addEventListener('click', function () { minutes = Math.min(cfg.maxDuration, minutes + cfg.step); upd(); });
+      plus.addEventListener('click', function () { minutes = Math.min(maxExt, minutes + cfg.step); upd(); });
       row.appendChild(minus); row.appendChild(slider); row.appendChild(plus);
-      [q, durVal, row, newEnd].forEach(function (n) { p.appendChild(n); });
+      [q, durVal, row, newEnd, cap].forEach(function (n) { p.appendChild(n); });
       upd();
     } else {
       var info = document.createElement('div'); info.className = 'hint';
-      info.textContent = 'Сервісна лінія звільниться одразу. Скасувати це не можна.';
+      info.textContent = mode === 'finish' ? 'Сервісна лінія звільниться одразу. Повернути це не можна.'
+        : 'Місія не відбудеться, сервісна лінія звільниться. Повернути це не можна.';
       p.appendChild(info);
     }
 
-    var lbl = document.createElement('label'); lbl.textContent = 'Пароль підрозділу «' + x.unit + '»';
+    var lbl = document.createElement('label');
+    lbl.textContent = mode === 'extend' ? 'Пароль підрозділу «' + x.unit + '»'
+      : 'Пароль підрозділу «' + x.unit + '» або пароль чергового';
     lbl.style.marginTop = '10px';
     var pw = document.createElement('input'); pw.type = 'password'; pw.autocomplete = 'off';
     pw.setAttribute('autocapitalize', 'off'); pw.value = load(PW_KEY + x.unit);
@@ -448,9 +479,9 @@
     var msg = document.createElement('div'); msg.className = 'msg';
     var btns = document.createElement('div'); btns.className = 'acts';
     var go = document.createElement('button'); go.type = 'button';
-    go.textContent = mode === 'extend' ? 'Продовжити' : 'Завершити';
-    if (mode === 'finish') go.className = 'danger';
-    var cancel = document.createElement('button'); cancel.type = 'button'; cancel.textContent = 'Скасувати';
+    go.textContent = goText;
+    if (mode !== 'extend') go.className = 'danger';
+    var cancel = document.createElement('button'); cancel.type = 'button'; cancel.textContent = 'Закрити';
     cancel.addEventListener('click', closePanel);
     btns.appendChild(go); btns.appendChild(cancel);
     [lbl, pw, rememberWrap, msg, btns].forEach(function (n) { p.appendChild(n); });
@@ -462,15 +493,15 @@
       var data = { id: x.id, password: pass, minutes: minutes };
       api(mode, load(CODE_KEY), data).then(function (res) {
         go.disabled = false; cancel.disabled = false;
-        go.textContent = mode === 'extend' ? 'Продовжити' : 'Завершити';
+        go.textContent = goText;
         if (!res.ok) { msg.className = 'msg err'; msg.textContent = res.error; return; }
-        store(PW_KEY + x.unit, remember.checked ? pass : null);
+        if (!res.byDuty) store(PW_KEY + x.unit, remember.checked ? pass : null);   // never keep the duty password as the unit's
         closePanel();
         $('listUpdated').textContent = res.text;
         loadMissions();
       }, function (err) {
         go.disabled = false; cancel.disabled = false;
-        go.textContent = mode === 'extend' ? 'Продовжити' : 'Завершити';
+        go.textContent = goText;
         if (isDenied(err)) { store(CODE_KEY, null); closePanel(); start(); return; }
         msg.className = 'msg err'; msg.textContent = 'Не вдалося. Перевірте інтернет і спробуйте ще раз.';
       });
@@ -505,8 +536,10 @@
     $('dPlanned').textContent = planned.length;
 
     var waiting = missions.waiting || [];
+    var rejected = missions.rejected || [];
+    show('rejectedBlock', rejected.length > 0);
     [['listActive', active, 'run', 'Активних місій немає.'], ['listPlanned', planned, 'plan', 'Запланованих місій немає.'],
-     ['listWaiting', waiting, 'done', '']]
+     ['listWaiting', waiting, 'done', ''], ['listRejected', rejected, 'rejected', '']]
       .forEach(function (s) {
         var box = $(s[0]); box.innerHTML = '';
         if (!s[1].length) { var e = document.createElement('div'); e.className = 'empty'; e.textContent = s[3]; box.appendChild(e); }
@@ -524,7 +557,6 @@
   document.addEventListener('visibilitychange', function () { if (!document.hidden && cfg) loadMissions(); });
 
   // ---------- Kyiv time (the phone may be set to another time zone)
-  var PAST_GRACE_MIN = 15;   // same as on the server
   function kyivAt(ms) {
     var d = new Date(ms);
     try {
@@ -539,12 +571,14 @@
       return { date: d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()), time: z(d.getHours()) + ':' + z(d.getMinutes()) };
     }
   }
+  /** Earliest allowed start: now + minLeadMin, rounded up to the next minute. */
+  function earliest() { return kyivAt(Date.now() + (cfg.minLeadMin || 5) * 60000 + 59000); }
   function setNow() {
-    var n = kyivAt(Date.now());
-    $('date').min = n.date; $('date').value = n.date; $('time').value = n.time;
+    var n = earliest();
+    $('date').min = kyivAt(Date.now()).date; $('date').value = n.date; $('time').value = n.time;
   }
-  function isPast(date, time) {
-    var limit = kyivAt(Date.now() - PAST_GRACE_MIN * 60000);
+  function tooSoon(date, time) {
+    var limit = kyivAt(Date.now() + ((cfg.minLeadMin || 5) - 1) * 60000);   // the server allows 1 min for the trip
     return (date + ' ' + time) < (limit.date + ' ' + limit.time);
   }
 
@@ -628,9 +662,13 @@
       $(bad[0]).scrollIntoView({ behavior: 'smooth', block: 'center' });
       return;
     }
-    if (isPast(d.date, d.time)) {
+    if (tooSoon(d.date, d.time)) {
+      // put the earliest allowed time into the field, so one more tap is enough
+      var e = earliest();
+      $('date').value = e.date; $('time').value = e.time;
       $('date').classList.add('invalid'); $('time').classList.add('invalid');
-      setMsg('formMsg', 'err', 'Початок місії не може бути в минулому. Вкажіть поточний або пізніший час.');
+      setMsg('formMsg', 'err', 'Початок — не раніше ніж через ' + cfg.minLeadMin + ' хв від поточного часу ' +
+        '(черговому потрібен час створити місію). Поставлено найраніший час: ' + e.time + '. Перевірте й натисніть ще раз.');
       window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
@@ -658,7 +696,10 @@
         $('doneMsg').textContent = 'Заявку прийнято. Черговий отримав сповіщення і створить місію в системі. ' +
           'Підтвердження видно у вкладці «Місії».';
         $('doneText').textContent = res.text;
-        show('waBtn', false);   // the duty officer is alerted by the Windows app
+        // extra control and reminder: the unit also sends the request to the duty officer in WhatsApp
+        var wa = $('waBtn');
+        if (res.waLink) { wa.href = res.waLink; wa.textContent = 'Надіслати черговому у WhatsApp'; }
+        show('waBtn', !!res.waLink);
         show('form', false); show('doneCard', true);
         window.scrollTo(0, 0);
       }, function (err) {
