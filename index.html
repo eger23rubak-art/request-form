@@ -48,13 +48,14 @@
   .invalid { border-color: var(--err) !important; }
   .err-text { color: var(--err); font-size: 14px; margin-top: 4px; display: none; }
   .invalid ~ .err-text { display: block; }
-  .dash { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px; }
-  .tile { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 6px; text-align: center; }
-  .tile .num { font-size: 26px; font-weight: 800; line-height: 1.1; }
-  .tile .cap { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .dash { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 10px; }
+  .tile { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 5px 4px; text-align: center; }
+  .tile .num { font-size: 18px; font-weight: 800; line-height: 1.2; }
+  .tile .cap { font-size: 11px; color: var(--muted); margin-top: 0; }
   .tile.free .num { color: var(--ok); }
   .tile.free.none .num { color: var(--err); }
   .tile.run .num { color: var(--accent); }
+  .tile.plan .num { color: var(--ok); }
   .tabs { display: flex; gap: 6px; margin-bottom: 12px; background: var(--card); border: 1px solid var(--line);
           border-radius: 12px; padding: 4px; }
   .tabs button { flex: 1; min-height: 42px; border: 0; border-radius: 9px; background: transparent;
@@ -70,7 +71,7 @@
   .mission .when { font-size: 14px; margin-top: 4px; }
   .mission .left { font-size: 14px; font-weight: 600; margin-top: 2px; }
   .mission.run { border-left: 4px solid var(--accent); }
-  .mission.plan { border-left: 4px solid var(--muted); }
+  .mission.plan { border-left: 4px solid var(--ok); }
   .mission.done { border-left: 4px solid var(--line); opacity: .85; }
   .mission .duty { font-size: 13px; font-weight: 600; margin-top: 6px; display: inline-block;
                    padding: 3px 8px; border-radius: 8px; }
@@ -94,7 +95,7 @@
   .panel .msg { margin: 10px 0 0; }
   label.check { display: flex; align-items: center; gap: 8px; font-weight: 400; font-size: 14px; margin-top: 8px; }
   label.check input { width: 20px; height: 20px; }
-  @media (max-width: 360px) { .tile .num { font-size: 22px; } .tile .cap { font-size: 11px; } }
+  @media (max-width: 360px) { .tile .num { font-size: 16px; } .tile .cap { font-size: 10px; } }
   .row { display: flex; gap: 10px; }
   .row > * { flex: 1; min-width: 0; }
   .dur { display: flex; align-items: center; gap: 10px; }
@@ -112,6 +113,22 @@
   .suggest div { padding: 10px 12px; cursor: pointer; }
   .suggest div + div { border-top: 1px solid var(--line); }
   .suggest small { color: var(--muted); display: block; }
+  .suggest .none { color: var(--muted); cursor: default; font-size: 14px; }
+  .kit-wrap { position: relative; }
+  .kit-wrap input { padding-left: 50px !important; }
+  .kit-list {
+    position: absolute; left: 5px; top: 5px; bottom: 5px; width: 38px; z-index: 2;
+    display: flex; align-items: center; justify-content: center; padding: 0; cursor: pointer;
+    border: 0; border-radius: 8px; background: rgba(31,111,235,.12); color: var(--accent);
+  }
+  .units { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 6px; }
+  .units button {
+    border: 1px solid var(--line); background: transparent; color: var(--text); border-radius: 999px;
+    padding: 3px 10px; font-size: 13px; line-height: 1.5; cursor: pointer; white-space: nowrap;
+  }
+  .units button b { font-weight: 700; margin-left: 5px; color: var(--muted); }
+  .units button.on { border-color: var(--text); background: rgba(127,127,127,.12); }
+  .units button.on b { color: var(--text); }
   .btn {
     display: block; width: 100%; min-height: 50px; border: 0; border-radius: 12px;
     background: var(--accent); color: #fff; font-weight: 700; text-align: center;
@@ -165,6 +182,7 @@
       <span class="hint" id="listUpdated"></span>
       <button type="button" class="link" id="refreshBtn">Оновити</button>
     </div>
+    <div class="units" id="unitChips" role="group" aria-label="Підрозділ"></div>
     <h2>Активні</h2>
     <div id="listActive"></div>
     <h2>Заплановані</h2>
@@ -187,11 +205,18 @@
 
     <div class="field">
       <label for="kit" id="lblG">KIT/utID старлінка</label>
-      <input type="search" id="kit" maxlength="64" autocomplete="off" autocapitalize="off"
-             autocorrect="off" spellcheck="false" inputmode="text" enterkeyhint="next">
+      <div class="kit-wrap">
+        <button type="button" id="kitList" class="kit-list" aria-label="Список старлінків">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"
+            stroke="currentColor" stroke-width="2.2" stroke-linecap="round" fill="none"/></svg>
+        </button>
+        <input type="search" id="kit" maxlength="64" autocomplete="off" autocapitalize="off"
+               autocorrect="off" spellcheck="false" inputmode="text" enterkeyhint="next"
+               placeholder="оберіть зі списку або введіть">
+        <div class="suggest" id="suggest"></div>
+      </div>
       <div class="err-text">Лише латинські літери, цифри, «-» і «_».</div>
-      <div class="hint">Почніть вводити (від 3 символів) — знайдемо попередні заявки й заповнимо поля.</div>
-      <div class="suggest" id="suggest"></div>
+      <div class="hint">≡ — усі старлінки з попередніх заявок; або почніть вводити (від 3 символів).</div>
     </div>
 
     <div class="field">
@@ -423,6 +448,27 @@
     return el;
   }
 
+  // ---------- unit filter in the "Місії" tab (choice remembered on this phone)
+  var UNIT_KEY = 'mission_form_unit';
+  function renderUnitChips(list) {
+    var units = (cfg.units || []).slice();
+    list.forEach(function (x) { if (units.indexOf(x.unit) < 0) units.push(x.unit); });
+    var sel = load(UNIT_KEY);
+    if (sel && units.indexOf(sel) < 0) sel = '';
+    var box = $('unitChips'); box.innerHTML = '';
+    [''].concat(units).forEach(function (u) {
+      var n = u ? list.filter(function (x) { return x.unit === u; }).length : list.length;
+      var b = document.createElement('button'); b.type = 'button';
+      b.className = u === sel ? 'on' : '';
+      b.setAttribute('aria-pressed', u === sel ? 'true' : 'false');
+      b.appendChild(document.createTextNode(u || 'Усі'));
+      var c = document.createElement('b'); c.textContent = n; b.appendChild(c);
+      b.addEventListener('click', function () { store(UNIT_KEY, u || null); renderMissions(); });
+      box.appendChild(b);
+    });
+    return sel;
+  }
+
   // ---------- rejected requests the user removed from the list (this phone only)
   var DISMISS_KEY = 'mission_form_dismissed';
   function dismissed() { try { return JSON.parse(load(DISMISS_KEY) || '[]'); } catch (e) { return []; } }
@@ -551,6 +597,14 @@
     var waiting = missions.waiting || [];
     var hidden = dismissed();
     var rejected = (missions.rejected || []).filter(function (x) { return hidden.indexOf(x.id) < 0; });
+
+    // unit buttons: count = active + planned of that unit; the dashboard above stays for all units
+    var unit = renderUnitChips(active.concat(planned));
+    if (unit) {
+      var mine = function (x) { return x.unit === unit; };
+      active = active.filter(mine); planned = planned.filter(mine);
+      waiting = waiting.filter(mine); rejected = rejected.filter(mine);
+    }
     show('rejectedBlock', rejected.length > 0);
     [['listActive', active, 'run', 'Активних місій немає.'], ['listPlanned', planned, 'plan', 'Запланованих місій немає.'],
      ['listWaiting', waiting, 'done', ''], ['listRejected', rejected, 'rejected', '']]
@@ -611,10 +665,31 @@
   $('kit').addEventListener('input', function () {
     var q = this.value.trim().toLowerCase();
     this.classList.toggle('invalid', !!q && !KIT_RE.test(q));
-    var box = $('suggest'); box.innerHTML = '';
     if (q.length < 3) { hideSuggest(); return; }
-    var hits = cfg.kits.filter(function (k) { return k.kit.toLowerCase().indexOf(q) >= 0; }).slice(0, 8);
-    if (!hits.length) { hideSuggest(); return; }
+    showSuggest(cfg.kits.filter(function (k) { return k.kit.toLowerCase().indexOf(q) >= 0; }).slice(0, 8));
+  });
+
+  // the ≡ button: the whole list at once, without typing (and without opening the phone keyboard)
+  $('kitList').addEventListener('click', function () {
+    if ($('suggest').style.display === 'block') { hideSuggest(); return; }
+    var q = $('kit').value.trim().toLowerCase();
+    var all = cfg.kits.slice().sort(function (a, b) { return a.kit.localeCompare(b.kit); });
+    showSuggest(q ? all.filter(function (k) { return k.kit.toLowerCase().indexOf(q) >= 0; }) : all, true);
+  });
+  document.addEventListener('click', function (e) {
+    if (!e.target.closest || !e.target.closest('.kit-wrap')) hideSuggest();
+  });
+
+  function showSuggest(hits, fromButton) {
+    var box = $('suggest'); box.innerHTML = '';
+    if (!hits.length) {
+      if (!fromButton) { hideSuggest(); return; }
+      var none = document.createElement('div'); none.className = 'none';
+      none.textContent = 'Ще немає старлінків із попередніх заявок — введіть KIT вручну.';
+      box.appendChild(none);
+      box.style.display = 'block';
+      return;
+    }
     hits.forEach(function (k) {
       var d = document.createElement('div');
       d.textContent = k.kit;
@@ -626,8 +701,7 @@
       box.appendChild(d);
     });
     box.style.display = 'block';
-  });
-  $('kit').addEventListener('blur', function () { setTimeout(hideSuggest, 300); });
+  }
 
   function setIfExists(sel, value) {
     for (var i = 0; i < sel.options.length; i++) if (sel.options[i].value === value) { sel.value = value; return; }
