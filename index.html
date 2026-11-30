@@ -390,7 +390,7 @@
     var duty = document.createElement('div');
     if (kind === 'rejected') {
       duty.className = 'duty rej';
-      duty.textContent = '✕ ' + x.lastNote.replace(/^\d\d\.\d\d \d\d:\d\d /, '');
+      duty.textContent = '✕ Причина: ' + x.lastNote.replace(/^\d\d\.\d\d \d\d:\d\d /, '').replace(/^відхилено черговим:\s*/, '');
     } else {
       duty.className = 'duty ' + (x.pending ? 'wait' : 'ok');
       duty.textContent = x.pending ? '⏳ Очікує чергового: ' + x.pending + ' в системі' : '✓ Підтверджено черговим';
@@ -408,6 +408,11 @@
       addBtn('Завершити', 'finish', true);
     } else if (kind === 'plan') {
       addBtn('Скасувати місію', 'cancel', true);
+    } else if (kind === 'rejected') {
+      // hides the card on this phone only; the record stays in the table and the journal
+      var hide = document.createElement('button'); hide.type = 'button'; hide.textContent = 'Прибрати зі списку';
+      hide.addEventListener('click', function () { dismiss(x.id); renderMissions(); });
+      acts.appendChild(hide);
     }
     if (acts.childNodes.length) el.appendChild(acts);
     if (kind === 'run' && x.maxExtendMin < cfg.step) {
@@ -416,6 +421,14 @@
       el.appendChild(full);
     }
     return el;
+  }
+
+  // ---------- rejected requests the user removed from the list (this phone only)
+  var DISMISS_KEY = 'mission_form_dismissed';
+  function dismissed() { try { return JSON.parse(load(DISMISS_KEY) || '[]'); } catch (e) { return []; } }
+  function dismiss(id) {
+    var ids = dismissed().concat([id]).slice(-50);   // rejected ones vanish by themselves later, keep it short
+    store(DISMISS_KEY, JSON.stringify(ids));
   }
 
   // ---------- extend / finish early (protected by the unit password)
@@ -536,7 +549,8 @@
     $('dPlanned').textContent = planned.length;
 
     var waiting = missions.waiting || [];
-    var rejected = missions.rejected || [];
+    var hidden = dismissed();
+    var rejected = (missions.rejected || []).filter(function (x) { return hidden.indexOf(x.id) < 0; });
     show('rejectedBlock', rejected.length > 0);
     [['listActive', active, 'run', 'Активних місій немає.'], ['listPlanned', planned, 'plan', 'Запланованих місій немає.'],
      ['listWaiting', waiting, 'done', ''], ['listRejected', rejected, 'rejected', '']]
@@ -696,10 +710,9 @@
         $('doneMsg').textContent = 'Заявку прийнято. Черговий отримав сповіщення і створить місію в системі. ' +
           'Підтвердження видно у вкладці «Місії».';
         $('doneText').textContent = res.text;
-        // extra control and reminder: the unit also sends the request to the duty officer in WhatsApp
-        var wa = $('waBtn');
-        if (res.waLink) { wa.href = res.waLink; wa.textContent = 'Надіслати черговому у WhatsApp'; }
-        show('waBtn', !!res.waLink);
+        // No WhatsApp button (owner 30.11.2026): requests forwarded in WhatsApp bypassed the form and
+        // the duty officer's confirmation. Everything goes through the form only.
+        show('waBtn', false);
         show('form', false); show('doneCard', true);
         window.scrollTo(0, 0);
       }, function (err) {
