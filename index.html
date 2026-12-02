@@ -775,10 +775,8 @@
           window.scrollTo({ top: 0, behavior: 'smooth' });
           return;
         }
-        // Remember the new KIT for future autofill
-        var key = d.kit.toLowerCase();
-        cfg.kits = cfg.kits.filter(function (k) { return k.kit.toLowerCase() !== key; });
-        cfg.kits.push({ kit: d.kit, unit: d.unit, type: d.type });
+        // The new KIT is NOT added to the KIT list here: it appears there only after the duty officer
+        // confirms "створено в системі" (the server builds that list; it is reloaded with the page).
         loadMissions();
 
         $('doneMsg').textContent = 'Заявку прийнято. Черговий отримав сповіщення і створить місію в системі. ' +
